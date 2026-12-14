@@ -1,0 +1,5 @@
+# Store text with LF; Windows batch/PowerShell entry points keep CRLF (cmd.exe misreads LF-only batch files).
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.zip binary

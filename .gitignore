@@ -1,0 +1,19 @@
+# Build output: releases are published as GitHub Releases, not committed
+dist/
+
+# Third-party reference sources (Guild Forge, ProfessionsForever): available from their own repos
+sources/
+
+# Local working notes and Claude Code project setup (not part of the addon)
+HANDOFF.md
+CLAUDE.md
+.claude/
+
+# Discord companion: private webhook settings and runtime state
+companion/config.json
+companion/state.json
+
+# Release settings and Python caches
+tools/release.json
+__pycache__/
+*.pyc

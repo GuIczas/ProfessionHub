@@ -1,0 +1,35 @@
+# Guild bank: accepted items. Source: the officers' "WoW Forever | Guild Bank" PDF (2026-12-14).
+# "Category: item, item, ..." lines become accepted items (no target amount), grouped under that category.
+# "? Label: text" lines are the guide for kinds of items that aren't single items.
+# Regenerate the addon file after editing:  python tools/banklist/build_bank_list.py
+
+Cloth: Silk Cloth, Mageweave Cloth, Runecloth, Felcloth, Mooncloth
+Leather: Heavy Leather, Thick Leather, Rugged Leather
+Hides: Heavy Hide, Thick Hide, Rugged Hide
+Ore: Iron Ore, Gold Ore, Mithril Ore, Truesilver Ore, Thorium Ore, Dark Iron Ore
+Bars: Iron Bar, Steel Bar, Gold Bar, Mithril Bar, Truesilver Bar, Thorium Bar, Arcanite Bar, Dark Iron Bar
+Stone: Heavy Stone, Solid Stone, Dense Stone
+Gems: Jade, Citrine, Aquamarine, Star Ruby, Large Opal, Blue Sapphire, Azerothian Diamond, Huge Emerald, Arcane Crystal
+Scales: Turtle Scale, Scorpid Scale, Green Dragonscale, Black Dragonscale, Blue Dragonscale, Red Dragonscale
+Herbs: Kingsblood, Liferoot, Fadeleaf, Goldthorn, Khadgar's Whisker, Wintersbite, Firebloom, Purple Lotus, Arthas' Tears, Sungrass, Blindweed, Ghost Mushroom, Gromsblood, Golden Sansam, Dreamfoil, Mountain Silversage, Plaguebloom, Icecap, Black Lotus, Wildvine, Swiftthistle
+Dust: Vision Dust, Dream Dust, Illusion Dust
+Essences: Lesser Mystic Essence, Greater Mystic Essence, Lesser Nether Essence, Greater Nether Essence, Lesser Eternal Essence, Greater Eternal Essence
+Shards: Small Radiant Shard, Large Radiant Shard, Small Brilliant Shard, Large Brilliant Shard
+Rare: Nexus Crystal, Righteous Orb
+Elementals: Elemental Earth, Elemental Fire, Elemental Water, Elemental Air
+Elemental essences: Essence of Earth, Essence of Fire, Essence of Water, Essence of Air, Essence of Undeath, Living Essence
+Other: Heart of Fire, Core of Earth, Breath of Wind, Globe of Water, Ichor of Undeath, Heart of the Wild, Powerful Mojo
+Silk & Pearls: Spider's Silk, Thick Spider's Silk, Ironweb Spider Silk, Black Pearl, Golden Pearl
+Raid materials: Core Leather, Fiery Core, Lava Core
+Cooking & Fishing: Raw Nightfin Snapper, Raw Sunscale Salmon, Raw Whitescale Salmon, Raw Glossy Mightfish, Raw Winter Squid, Stonescale Eel, Deviate Fish, Large Raw Mightfish, Tender Wolf Meat, Giant Egg, Raptor Flesh
+
+? Potions & Elixirs: mid and high level - healing, mana, protection, combat buffs
+? Flasks: all that are useful in raids
+? Bandages: Mageweave or better
+? Weapon buffs: sharpening stones, weightstones, weapon oils of a useful level
+? Food: food with worthwhile buffs; raw meat as needed
+? Scrolls: useful stat bonuses, as needed
+? Equipment: rare/epic BoE, exceptionally good uncommon, useful resistance sets
+? Bags: 12 slots or more; useful profession bags
+? Recipes: useful rare recipes, patterns, plans, formulas, schematics, First Aid manuals
+? Camping: useful components and Camp Features that can be passed to other players

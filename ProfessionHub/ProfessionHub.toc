@@ -1,0 +1,42 @@
+## Interface: 16001
+## Title: ProfessionHub
+## Notes: Profession leveling routes, missing recipes and their sources, alts, and guild-wide recipe lookup with sync and Discord export.
+## Author: ProfessionHub contributors
+## Version: 0.1.4
+## X-License: GPL-3.0-only
+## Category: Professions
+## SavedVariables: ProfessionHubDB
+## SavedVariablesPerCharacter: ProfessionHubCharDB
+## OptionalDeps: Goldwright, Auctionator, Syndicator, QuestieDB, ProfessionRecipeTrackerForever, TomTom
+
+# Core first: it creates the namespace the data files fill.
+Core\Init.lua
+Core\DB.lua
+Core\Codec.lua
+
+# Static data from ProfessionsForever (GPL-3.0) and ForeverDB.net: see NOTICE.txt
+Data\Recipes.lua
+Data\RecipeSources.lua
+Data\Npcs.lua
+Data\ClassicNpcs.lua
+Data\Items.lua
+Data\Cooldowns.lua
+Data\BankList.lua
+
+Core\Scan.lua
+Core\Sources.lua
+Core\Missing.lua
+Core\Prices.lua
+Core\Route.lua
+Core\Known.lua
+Core\Sync.lua
+Core\Guild.lua
+Core\GuildBank.lua
+Core\Export.lua
+UI\Skin.lua
+UI\MissingWindow.lua
+UI\RouteView.lua
+UI\KnownView.lua
+UI\GuildWindow.lua
+UI\MinimapButton.lua
+Core\Commands.lua
