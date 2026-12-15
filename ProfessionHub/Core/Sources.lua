@@ -65,8 +65,10 @@ local function parsePlace(str)
         local d = spot:match("^d(%d+)$")
         if d and not place.dungeon then
             local dg = PH.Dungeons[tonumber(d)]
-            place.dungeon = dg and dg.name
-            if dg and dg.uiMap and not place.uiMap then place.uiMap, place.x, place.y = dg.uiMap, dg.x, dg.y end
+            place.dungeon, place.dungeonID = dg and dg.name, tonumber(d)
+            if dg and dg.uiMap and not place.uiMap then
+                place.uiMap, place.x, place.y, place.entrance = dg.uiMap, dg.x, dg.y, true   -- the dungeon's entrance
+            end
         end
     end
     return name, sides or "", place
@@ -111,7 +113,8 @@ end
 
 ---------------------------------------------------------------------------
 -- Public: Sources:For(spellID, faction) -> sorted list of
---   { kind, name, zone, uiMap, x, y, chance (percent), cost (copper), note }
+--   { kind, id, name, zone, uiMap, x, y, chance (percent), cost (copper), note,
+--     factionID + standing (1-8, R rows), level (Q), instance + entrance (D/O inside a dungeon) }
 ---------------------------------------------------------------------------
 local cache = {}
 
@@ -140,13 +143,15 @@ function Sources:For(spellID, faction)
                     if kind == "O" or not friendlyTo(sides, faction) then   -- can't farm your own side's NPCs
                         out[#out + 1] = { kind = kind, id = id, name = name,
                             zone = place.dungeon or zoneName(place.uiMap), uiMap = place.uiMap, x = place.x, y = place.y,
-                            chance = chanceOf(spellID, kind, id) }
+                            chance = chanceOf(spellID, kind, id), instance = place.dungeonID,
+                            entrance = place.entrance }
                     end
                 end
             elseif kind == "Q" then
                 local q = PH.RecipeQuests[id]
                 if q and forSide(q, faction) then
                     out[#out + 1] = { kind = "Q", id = id, name = q.quest, zone = q.zone, uiMap = q.uiMap, x = q.x, y = q.y,
+                        level = q.level,
                         note = q.npc and ("from " .. q.npc .. (q.level and (", level " .. q.level) or "")) }
                 end
             end
@@ -156,7 +161,8 @@ function Sources:For(spellID, faction)
     local rep = reputation(spellID)
     if rep then
         local standing = _G["FACTION_STANDING_LABEL" .. rep[2]] or ("standing " .. rep[2])
-        out[#out + 1] = { kind = "R", name = factionName(rep[1]), note = "requires " .. standing, factionID = rep[1] }
+        out[#out + 1] = { kind = "R", name = factionName(rep[1]), note = "requires " .. standing, factionID = rep[1],
+            standing = rep[2] }
     end
 
     if #out == 0 then

@@ -22,3 +22,8 @@ Guild Forge by TheFrosty02 (Unlicense / public domain)
 
 Ultimate Profession Master (MIT)
   Ideas only (relay of offline members, periodic digest sync); no code copied.
+
+Craft Exchange (optional, runtime only)
+  ProfessionHub calls Craft Exchange's public CraftExchangeAPI when it is installed and offers ProfessionHubAPI
+  in return; no code or data of Craft Exchange is included. Core/Rep.lua was written for ProfessionHub after the
+  reputation approach its author described in the shared integration notes (2026-12-15).

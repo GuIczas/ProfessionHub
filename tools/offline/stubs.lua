@@ -12,6 +12,14 @@ frameMeta.__index = function(t, k)
     if k == "SetShown" then return function(self, on) rawset(self, "__hidden", (not on) or nil) end end
     if k == "IsVisible" or k == "IsMouseOver" or k == "GetChecked" then return function() return false end end
     if k == "GetText" then return function() return "" end end
+    -- Scripts and text are kept, so tests can press a button (GetScript("OnClick")()) or read a label (__text).
+    if k == "SetScript" then return function(self, name, fn) rawset(self, "__script_" .. name, fn) end end
+    if k == "GetScript" then return function(self, name) return rawget(self, "__script_" .. name) end end
+    if k == "HookScript" then return function(self, name, fn)
+        local old = rawget(self, "__script_" .. name)
+        rawset(self, "__script_" .. name, old and function(...) old(...) fn(...) end or fn)
+    end end
+    if k == "SetText" then return function(self, text) rawset(self, "__text", text) end end
     if k == "GetValue" then return function() return 0 end end
     if k == "GetName" then return function() return "Stub" end end
     if k == "GetFont" then return function() return "font", 12, "" end end

@@ -317,6 +317,7 @@ function UI:DrawRows()
             b.skill:SetWidth(26)
             b.skill:SetText("")
             b.source:SetText("")
+            if state.highlight and (r.id or r.recipeID) == state.highlight then b:LockHighlight() else b:UnlockHighlight() end
             local ok, err = pcall(view.draw, b, r)
             if not ok then
                 PH:Error(err)
@@ -474,12 +475,28 @@ function missing.tooltip(_, r)
     if r.needSpec then
         GameTooltip:AddLine("Requires " .. (PH.Missing.RecipeName(r.needSpec)), 1, 0.4, 0.4)
     end
+    local Rep, vendors, hasR = PH.Rep, 0, false
     for i, s in ipairs(r.sources) do
         if i > 10 then GameTooltip:AddLine(("... and %d more"):format(#r.sources - 10), 0.6, 0.6, 0.6) break end
-        local cost = s.cost and (" " .. PH.Prices.Format(s.cost)) or ""
-        GameTooltip:AddDoubleLine(PH.Sources.KIND_LABEL[s.kind], PH.Missing.SourceText(s) .. cost, 0.8, 0.8, 0.8, 1, 1, 1)
+        if s.kind == "R" then
+            hasR = true
+            local need = Rep.Requirement(s.factionID, s.standing, s.name)
+            GameTooltip:AddDoubleLine("Reputation", Rep.Text(need, true) or PH.Missing.SourceText(s), 0.8, 0.8, 0.8, 1, 1, 1)
+        else
+            local cost = s.cost and (" " .. PH.Prices.Format(s.cost)) or ""
+            GameTooltip:AddDoubleLine(PH.Sources.KIND_LABEL[s.kind], PH.Missing.SourceText(s) .. cost, 0.8, 0.8, 0.8, 1, 1, 1)
+        end
+        if s.kind == "V" or s.kind == "L" then          -- what this vendor asks, next to your own standing
+            vendors = vendors + 1
+            local need = Rep.ForVendor(r.id, s.id, r.sources)
+            if need then GameTooltip:AddDoubleLine(" ", "needs " .. Rep.Text(need, true), 1, 1, 1, 1, 1, 1) end
+        end
     end
     if #r.sources == 0 then GameTooltip:AddLine("No source known", 0.6, 0.6, 0.6) end
+    if vendors == 0 and not hasR then                     -- no vendor line to put it on: the recipe's own requirement
+        local need = Rep.ForRecipe(r.id, r.sources)
+        if need then GameTooltip:AddLine("Needs " .. Rep.Text(need, true), 1, 1, 1) end
+    end
     local p = placedSource(r)
     GameTooltip:AddLine(" ")
     if p then
@@ -488,11 +505,25 @@ function missing.tooltip(_, r)
     else
         GameTooltip:AddLine("No map position known", 0.6, 0.6, 0.6)
     end
+    if PH.CX.Available() and PH.Missing.PatternItem(r.id) then
+        GameTooltip:AddLine("Alt-click: add the recipe item to a Craft Exchange shopping list", 0.4, 0.8, 1)
+    end
     UI.modifierHint(r.id)
 end
 
+-- Recipes you'd buy (from the auction house or a vendor) go to one Craft Exchange list.
+UI.RECIPE_LIST = "Recipes to buy"
+
 function missing.click(_, r, button)
     if r.header then return end
+    if IsAltKeyDown() and PH.CX.Available() then
+        local item = PH.Missing.PatternItem(r.id)
+        if not item then PH:Print("No recipe item to buy for " .. r.name .. ".") return end
+        local added, list = PH.CX.Add({ { item = item, count = 1 } }, UI.RECIPE_LIST, { open = true })
+        PH:Print(added and ("Added %s to Craft Exchange's \"%s\" list."):format(r.name, list)
+            or "Craft Exchange couldn't take it (is it up to date?).")
+        return
+    end
     local s = placedSource(r)
     if button == "RightButton" then UI.showOnMap(s) else UI.setWaypoint(s) end
 end
@@ -728,7 +759,7 @@ function UI:Toggle(tab)
     if not ensure() then return end
     if f:IsShown() and not state.docked and (not tab or tab == cfg().tab) then f:Hide() return end
     if tab then cfg().tab = tab end
-    state.docked = false
+    state.docked, state.anchor, state.highlight = false, nil, nil
     placeFree()
     f:Show()
     UI:Refresh()
@@ -759,18 +790,48 @@ function UI.DockGap(pf)
     return math.floor(far - edge + MARGIN)
 end
 
-function UI:ShowDocked()
-    local pf = _G.ProfessionsFrame
-    if not pf then return end
+-- Docks the window to the right of opts.anchor (default the game's profession window) and closes with it.
+-- opts: anchor, skillLine, tab, toggle (close when already docked there), recipeID (highlight it). Also what
+-- ProfessionHubAPI.OpenWindow does for Craft Exchange's crafting window.
+local hookedAnchors = {}
+function UI:OpenDocked(opts)
+    opts = opts or {}
+    local anchor = opts.anchor or _G.ProfessionsFrame
+    if not anchor then return end
     if not ensure() then return end
-    state.docked = true
+    if opts.toggle and f:IsShown() and state.docked and state.anchor == anchor then f:Hide() return end
+    if opts.tab and UI.views[opts.tab] then cfg().tab = opts.tab end
+    state.docked, state.anchor = true, anchor
     state.guid = UnitGUID("player")
-    state.line = openLine() or state.line
+    state.line = opts.skillLine or (anchor == _G.ProfessionsFrame and openLine()) or state.line
+    state.highlight = opts.recipeID
+    if not hookedAnchors[anchor] and anchor.HookScript then
+        hookedAnchors[anchor] = true
+        anchor:HookScript("OnHide", function()
+            if f and f:IsShown() and state.docked and state.anchor == anchor then
+                UI.closingWithProfession = true
+                f:Hide()
+                UI.closingWithProfession = false
+            end
+        end)
+    end
     f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", pf, "TOPRIGHT", UI.DockGap(pf), 0)
+    f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", UI.DockGap(anchor), 0)
     f:Show()
     UI:Refresh()
+    if state.highlight then                               -- scroll the highlighted recipe into view
+        for i, r in ipairs(rows) do
+            if (r.id or r.recipeID) == state.highlight then
+                local sb = f.scroll.ScrollBar or _G["ProfessionHubMissingScrollScrollBar"]
+                if sb and i > ROWS then sb:SetValue((i - 1) * ROW_H) UI:DrawRows() end
+                break
+            end
+        end
+    end
 end
+
+function UI:ShowDocked() return UI:OpenDocked({}) end
+function UI.DockedTo() return f and f:IsShown() and state.docked and state.anchor or nil end
 
 -- The button sits under the profession window, left of Craft Exchange's button when that addon is loaded
 -- (CraftExchangeProfessionButton, anchored TOPRIGHT to the frame's BOTTOMRIGHT), else in that same spot.
@@ -797,7 +858,7 @@ local function ensureTab()
     UI.tab = tab
     anchorTab()
     tab:SetScript("OnClick", function()
-        if f and f:IsShown() and state.docked then
+        if f and f:IsShown() and state.docked and state.anchor == _G.ProfessionsFrame then
             cfg().dockOpen = false
             f:Hide()
         else
@@ -824,7 +885,7 @@ PH:On("TRADE_SKILL_SHOW", function()
 end)
 
 PH:On("TRADE_SKILL_CLOSE", function()
-    if f and f:IsShown() and state.docked then
+    if f and f:IsShown() and state.docked and state.anchor == _G.ProfessionsFrame then
         UI.closingWithProfession = true
         f:Hide()
         UI.closingWithProfession = false
@@ -832,7 +893,7 @@ PH:On("TRADE_SKILL_CLOSE", function()
 end)
 
 PH:On("TRADE_SKILL_DATA_SOURCE_CHANGED", function()       -- switched to another profession while docked
-    if f and f:IsShown() and state.docked then
+    if f and f:IsShown() and state.docked and state.anchor == _G.ProfessionsFrame then
         PH:Debounce("missing-dock-line", 0.3, function()
             state.line = openLine() or state.line
             UI:Refresh()

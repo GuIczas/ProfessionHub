@@ -9,6 +9,9 @@ A guild profession addon for **WoW: Forever** (client 1.60.1, `## Interface: 160
 - **Guild requests**: ask the guild for a craft, crafters take it, you mark it done
 - **Guild bank needs**: officers list what the bank collects; item tooltips and a "what can I deposit" view
 - **Discord board** (optional companion): open requests, bank needs and who-can-craft, kept up to date in a channel
+- **Reputation**: what each vendor asks (seen at the vendor, or from the recipe), next to your own standing
+- **Craft Exchange** (optional): when it is installed, send a route to its shopping lists, Alt-click recipes, requests
+  and bank needs into lists, and open ProfessionHub from its crafting window. Neither addon needs the other.
 
 ## Install
 
@@ -29,6 +32,7 @@ A guild profession addon for **WoW: Forever** (client 1.60.1, `## Interface: 160
 | `/ph who <recipe>` | who in the guild can craft it |
 | `/ph bank import` | officers: add the guild's accepted-items list |
 | `/ph gm` | Guild Master: request expiry, open requests per player, ranks that edit bank needs |
+| `/ph cx on\|off` | link with Craft Exchange when both are installed (on by default) |
 | `/ph help` | all commands |
 
 The minimap bag icon opens the Guild window (left-click) or your professions (right-click).
@@ -56,6 +60,18 @@ Tests (need `pip install lupa`):
 python tools/offline/sync_test.py
 python tools/offline/guild_test.py
 ```
+
+Window, route and Craft Exchange checks run against a SavedVariables file (with `OFFLINE_EXTRA` for extra Lua checks):
+
+```
+OFFLINE_EXTRA=tools/offline/cx_test.lua python tools/offline/run.py <ProfessionHub.lua> <skillLine> cheapest
+```
+
+### Other addons
+
+ProfessionHub publishes `ProfessionHubAPI` (`Core/API.lua`): `GetRecipeSources`, `GetNotSold`, `OpenWindow`,
+`CloseWindow`, `IsWindowShown`, `GetRoute`, `GetMissing`. All return copies and never error; `version` only goes up
+on breaking changes. It calls other addons only through their public APIs and never depends on them.
 
 ### Branches and releases
 

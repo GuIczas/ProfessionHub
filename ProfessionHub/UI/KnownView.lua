@@ -149,11 +149,22 @@ function view.tooltip(_, r)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Shift-click: link in chat", 0.4, 0.8, 1)
+    if PH.CX.Available() and IsPlayerSpell and IsPlayerSpell(r.id) then
+        GameTooltip:AddLine("Alt-click: open in Craft Exchange", 0.4, 0.8, 1)
+    end
     UI.modifierHint(r.id)
 end
 
+-- Alt-click a recipe this character knows: open it in Craft Exchange's crafting window.
+local function knowsIt(r) return IsPlayerSpell and IsPlayerSpell(r.id) end
+
 function view.click(_, r)
-    if r.header or not IsShiftKeyDown() then return end
+    if r.header then return end
+    if IsAltKeyDown() and PH.CX.Available() and knowsIt(r) then
+        if not PH.CX.OpenCraft(r.line, r.id) then PH:Print("This Craft Exchange can't open recipes (is it up to date?).") end
+        return
+    end
+    if not IsShiftKeyDown() then return end
     local link
     if r.item then
         link = select(2, C_Item.GetItemInfo(r.item))

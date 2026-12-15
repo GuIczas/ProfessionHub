@@ -197,6 +197,15 @@ PH:Command("gm", "Guild Master: /ph gm days|max|bankrank <n> (request expiry, op
     PH:Print(ok and ("%s set to %s for the whole guild"):format(field, value) or why)
 end)
 
+PH:Command("cx", "Craft Exchange link: /ph cx on|off (when both addons are installed)", function(rest)
+    local arg = (rest or ""):lower():match("^%s*(%a*)")
+    if arg == "on" or arg == "off" then PH.CX.SetEnabled(arg == "on") end
+    local installed = type(_G.CraftExchangeAPI) == "table"
+    PH:Print(("Craft Exchange link: %s%s"):format(PH.db.settings.craftExchange ~= false and "on" or "off",
+        installed and (" (Craft Exchange API version %s)"):format(tostring(_G.CraftExchangeAPI.version))
+            or " (Craft Exchange is not installed)"))
+end)
+
 PH:Command("minimap", "show or hide the minimap button", function()
     local show = PH.db.settings.minimapHidden == true
     PH.SetMinimapButton(show)
