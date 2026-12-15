@@ -74,11 +74,19 @@ local function professionsOf(c, view)
     local list = {}
     for line, p in pairs(c.profs or {}) do
         local ok = view.professions and view.professions(line) or (not view.professions and PH.Missing.HasRecipes(line))
-        if ok then list[#list + 1] = { line = line, rank = p.rank or 0 } end
+        if ok then list[#list + 1] = { line = line, rank = p.rank or 0, slot = p.slot } end
     end
-    table.sort(list, function(a, b) return a.rank > b.rank end)
+    -- The game's own order: the GetProfessions() slot (primary in learn order, then secondary).
+    -- Records scanned before slots were saved: primary first, then Fishing, Cooking, First Aid.
+    local FALLBACK = { [356] = 4, [185] = 5, [129] = 6 }
+    local function key(e) return e.slot or FALLBACK[e.line] or 1 end
+    table.sort(list, function(a, b)
+        if key(a) ~= key(b) then return key(a) < key(b) end
+        return profName(a.line) < profName(b.line)
+    end)
     return list
 end
+UI._professionsOf = professionsOf                    -- for the offline tests
 
 ---------------------------------------------------------------------------
 -- Shared actions: waypoints, map, item tooltips

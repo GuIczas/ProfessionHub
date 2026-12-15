@@ -59,7 +59,7 @@ local function readProfessions()
         local idx = indices[i]
         if idx then
             local _, _, rank, maxRank, _, _, line = GetProfessionInfo(idx)
-            if line then profs[line] = { rank = rank, max = maxRank } end
+            if line then profs[line] = { rank = rank, max = maxRank, slot = i } end
         end
     end
     -- Forever's GetProfessions() can leave a learned profession out; ask per skill line as a fallback.
@@ -87,6 +87,7 @@ function Scan:Professions()
     local profs = readProfessions()
     for line, p in pairs(profs) do
         if not sameProf(c.profs[line], p) then c.profs[line] = p; dirty = true end
+        c.profs[line].slot = p.slot                        -- display order only: not synced, no new rev
     end
     for line in pairs(c.profs) do
         if not profs[line] then c.profs[line] = nil; dirty = true end   -- profession unlearned
