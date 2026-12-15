@@ -489,7 +489,7 @@ function missing.tooltip(_, r)
         if s.kind == "V" or s.kind == "L" then          -- what this vendor asks, next to your own standing
             vendors = vendors + 1
             local need = Rep.ForVendor(r.id, s.id, r.sources)
-            if need then GameTooltip:AddDoubleLine(" ", "needs " .. Rep.Text(need, true), 1, 1, 1, 1, 1, 1) end
+            if need then GameTooltip:AddLine("   needs " .. Rep.Text(need, true), 1, 1, 1) end
         end
     end
     if #r.sources == 0 then GameTooltip:AddLine("No source known", 0.6, 0.6, 0.6) end
