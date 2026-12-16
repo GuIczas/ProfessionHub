@@ -81,7 +81,9 @@ alt = false
 local need = PH.Rep.Requirement(576, 5)
 check("requirement: Friendly needed, Neutral held, not met", need and need.needLabel == "Friendly" and need.mineLabel == "Neutral"
     and need.met == false)
-check("requirement text", PH.Rep.Text(need) == "Timbermaw Hold Friendly (you: Neutral)")
+check("requirement text", PH.Rep.Text(need) == "reputation with Timbermaw Hold: Friendly (you: Neutral)")
+check("requirement text, bare", PH.Rep.Text(need, false, true) == "Timbermaw Hold: Friendly (you: Neutral)")
+check("label match ignores case and colour", PH.Rep.FromLabel("|cffffffffFRIENDLY|r ") == 5)
 myStanding[576] = 6
 check("met once the standing is high enough", PH.Rep.Requirement(576, 5).met == true)
 check("a faction never met still has a name", PH.Rep.Requirement(270, 7).name == "Zandalar Tribe")
@@ -153,6 +155,17 @@ PH.CX.Register()
 check("listens to the three shopping events as ProfessionHub", callbacks.SHOPPING_LIST_CHANGED
     and callbacks.SHOPPING_ENTRY_DONE and callbacks.SHOPPING_LIST_DELETED and callbacks.SHOPPING_ENTRY_DONE.owner == "ProfessionHub")
 check("per-vendor reputation from Craft Exchange", (PH.Rep.ForVendor(recipeSpell, 9999) or {}).need == 8)
+check("own standing found by faction name alone", PH.Rep.Requirement(nil, 5, "Timbermaw Hold").mine == 6)
+local listed = {}
+for _, r in ipairs(PH.Missing:List(c, line, {})) do if r.id then listed[r.id] = r end end
+local noSource
+for v in (PH.RecipeLines[line] or ""):gmatch("%d+") do
+    local id = tonumber(v)
+    if listed[id] and #PH.Sources:For(id, OFFLINE.faction) == 0 then noSource = id break end
+end
+check("test data has a missing recipe with no source", noSource ~= nil)
+check("a recipe with no source shows its reputation in the list", noSource and listed[noSource].kind == "R"
+    and listed[noSource].best.name == "Timbermaw Hold" and listed[noSource].best.standing == 8)
 
 UI.cfg().tab = "route"
 UI:Refresh()

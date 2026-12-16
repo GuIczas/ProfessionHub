@@ -476,12 +476,16 @@ function missing.tooltip(_, r)
         GameTooltip:AddLine("Requires " .. (PH.Missing.RecipeName(r.needSpec)), 1, 0.4, 0.4)
     end
     local Rep, vendors, hasR = PH.Rep, 0, false
+    local hasVendor = false                               -- vendors carry the requirement on their own "needs" line
+    for _, s in ipairs(r.sources) do if s.kind == "V" or s.kind == "L" then hasVendor = true end end
     for i, s in ipairs(r.sources) do
         if i > 10 then GameTooltip:AddLine(("... and %d more"):format(#r.sources - 10), 0.6, 0.6, 0.6) break end
         if s.kind == "R" then
             hasR = true
-            local need = Rep.Requirement(s.factionID, s.standing, s.name)
-            GameTooltip:AddDoubleLine("Reputation", Rep.Text(need, true) or PH.Missing.SourceText(s), 0.8, 0.8, 0.8, 1, 1, 1)
+            if not hasVendor then
+                local need = Rep.Requirement(s.factionID, s.standing, s.name)
+                GameTooltip:AddLine("Needs " .. (Rep.Text(need, true) or PH.Missing.SourceText(s)), 1, 1, 1)
+            end
         else
             local cost = s.cost and (" " .. PH.Prices.Format(s.cost)) or ""
             GameTooltip:AddDoubleLine(PH.Sources.KIND_LABEL[s.kind], PH.Missing.SourceText(s) .. cost, 0.8, 0.8, 0.8, 1, 1, 1)

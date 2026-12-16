@@ -18,9 +18,11 @@ end
 
 -- "Honored" -> 6, in the client's language.
 function Rep.FromLabel(label)
-    if not label then return nil end
+    if type(label) ~= "string" then return nil end
+    label = label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$"):lower()
     for n = 1, 8 do
-        if Rep.Label(n) == label then return n end
+        local l = Rep.Label(n)
+        if l and l:lower() == label then return n end
     end
 end
 
@@ -31,8 +33,15 @@ local KNOWN_FACTIONS = {
     [2586] = "Azeroth Commerce Authority", [2587] = "Durotar Supply and Logistics",
 }
 
+-- A recipe faction's name even before the player has met it (English), or nil.
+function Rep.KnownName(factionID) return factionID and KNOWN_FACTIONS[factionID] end
+
+local FACTION_BY_NAME = {}
+for id, n in pairs(KNOWN_FACTIONS) do FACTION_BY_NAME[n] = id end
+
 -- The player's standing (1-8, nil if never met) and the faction's name; by id, else by name.
 function Rep.Mine(factionID, name)
+    factionID = factionID or (name and FACTION_BY_NAME[name])
     if factionID then
         if C_Reputation and C_Reputation.GetFactionDataByID then
             local ok, data = pcall(C_Reputation.GetFactionDataByID, factionID)
@@ -43,6 +52,13 @@ function Rep.Mine(factionID, name)
             if ok and fname then return standing, fname end
         end
     end
+    if name and C_Reputation and C_Reputation.GetNumFactions and C_Reputation.GetFactionDataByIndex then
+        local ok, count = pcall(C_Reputation.GetNumFactions)
+        for i = 1, (ok and count or 0) do
+            local got, data = pcall(C_Reputation.GetFactionDataByIndex, i)
+            if got and type(data) == "table" and data.name == name then return data.reaction, data.name end
+        end
+    end
     if name and GetNumFactions and GetFactionInfo then
         local ok, count = pcall(GetNumFactions)
         for i = 1, (ok and count or 0) do
@@ -50,22 +66,22 @@ function Rep.Mine(factionID, name)
             if got and fname == name then return standing, fname end
         end
     end
-    return nil, name or (factionID and KNOWN_FACTIONS[factionID])
+    return nil, (factionID and KNOWN_FACTIONS[factionID]) or name
 end
 
 -- A requirement ready to show: { factionID, name, need, needLabel, mine, mineLabel, met }; nil without a faction.
 function Rep.Requirement(factionID, need, name)
     local mine, fname = Rep.Mine(factionID, name)
-    fname = fname or name or (factionID and KNOWN_FACTIONS[factionID])
+    fname = fname or (factionID and KNOWN_FACTIONS[factionID]) or name
     if not fname then return nil end
     return { factionID = factionID, name = fname, need = need, needLabel = Rep.Label(need),
         mine = mine, mineLabel = Rep.Label(mine), met = mine ~= nil and need ~= nil and mine >= need }
 end
 
--- "Timbermaw Hold Friendly (you: Neutral)"; green when met, orange when not.
-function Rep.Text(rep, colored)
+-- "reputation with Timbermaw Hold: Friendly (you: Neutral)"; bare (after a "Reputation" label): no "reputation with".
+function Rep.Text(rep, colored, bare)
     if not rep then return nil end
-    local text = rep.name .. (rep.needLabel and (" " .. rep.needLabel) or "")
+    local text = (bare and "" or "reputation with ") .. rep.name .. (rep.needLabel and (": " .. rep.needLabel) or "")
     text = text .. " (you: " .. (rep.mineLabel or "not met") .. ")"
     if colored then text = (rep.met and "|cff40d040" or "|cffff9933") .. text .. "|r" end
     return text
@@ -78,7 +94,7 @@ local reqPattern
 local function requirementPattern()
     if reqPattern == nil then
         local fmt = _G.ITEM_REQ_REPUTATION
-        if type(fmt) ~= "string" then reqPattern = false return false end
+        if type(fmt) ~= "string" then return false end      -- not cached: the string may come later
         fmt = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
         reqPattern = "^" .. fmt:gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)") .. "$"
     end
@@ -144,6 +160,10 @@ end)
 function Rep.ForRecipe(spellID, sources)
     for _, s in ipairs(sources or {}) do
         if s.kind == "R" and s.factionID then return Rep.Requirement(s.factionID, s.standing, s.name) end
+    end
+    for _, way in ipairs(PH.CX.Ways(spellID) or {}) do
+        local r = way.reputation
+        if type(r) == "table" and (r.factionID or r.name) then return Rep.Requirement(r.factionID, r.standing, r.name) end
     end
     local item = PH.Missing.PatternItem(spellID)
     local name, standing = item and Rep.FromItem(item)

@@ -108,7 +108,8 @@ local function factionName(id)
         local d = C_Reputation.GetFactionDataByID(id)
         if d and d.name then return d.name end
     end
-    return GetFactionInfoByID and (GetFactionInfoByID(id)) or ("faction " .. id)
+    local name = GetFactionInfoByID and (GetFactionInfoByID(id))
+    return name or (PH.Rep and PH.Rep.KnownName(id)) or ("faction " .. id)
 end
 
 ---------------------------------------------------------------------------
