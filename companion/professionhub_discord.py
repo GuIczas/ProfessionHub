@@ -242,10 +242,14 @@ def board(g, now):
 
     needs = (g.bank or {}).get("needs") or {}
     counts = (g.stock or {}).get("counts") or {}
-    rows = []
+    rows, accepted = [], {}
     for iid, n in needs.items():
-        have, want = counts.get(iid), n.get("want", 0)
-        rows.append(((have or 0) >= want, g.item_names.get(iid) or "Item #%d" % iid, have, want, n.get("note")))
+        have, want = counts.get(iid), n.get("want", 0) or 0
+        name = g.item_names.get(iid) or "Item #%d" % iid
+        if want > 0:
+            rows.append(((have or 0) >= want, name, have, want, n.get("note")))
+        else:  # accepted, no target: grouped by its category, with the bank's count when it holds some
+            accepted.setdefault(n.get("note") or "Other", []).append(name + (" (%d)" % have if have else ""))
     rows.sort(key=lambda r: (r[0], r[1]))
     lines = []
     for done, name, have, want, note in rows:
@@ -254,11 +258,20 @@ def board(g, now):
         if note:
             line += " · " + note
         lines.append(line)
+    if accepted:
+        lines.append("%s**Also accepted** (bank count in brackets):" % ("\n" if rows else ""))
+        for cat in sorted(accepted):
+            lines.append("**%s:** %s" % (cat, ", ".join(sorted(accepted[cat]))))
     stock = g.stock or {}
     if stock.get("at"):
         lines.append("\n_Bank counted by %s <t:%d:R>_" % (stock.get("by") or "?", stock["at"]))
-    bank_embed = {"title": "Guild bank needs (%d)" % len(rows), "colour": COLOUR,
-                  "description": fit(lines) if rows else "Nothing listed. Officers add items in game: Guild window → Bank needs."}
+    count = sum(len(v) for v in accepted.values())
+    title = " · ".join(t for t in ("Guild bank", "%d needed" % len(rows) if rows else "",
+                                     "%d accepted" % count if count else "") if t)
+    if not rows and not count:
+        title = "Guild bank needs (0)"
+    bank_embed = {"title": title, "colour": COLOUR,
+                  "description": fit(lines) if rows or accepted else "Nothing listed. Officers add items in game: Guild window → Bank needs."}
     return {"key": "board", "embeds": [requests_embed, bank_embed],
             "content": "**%s** — guild board · updated <t:%d:R>" % (g.key, now)}
 
