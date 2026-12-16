@@ -499,6 +499,21 @@ local function onRowClick(b, button)
         return
     end
     if r.guide then return end
+    if IsAltKeyDown() and PH.CX.Available() then           -- Craft Exchange: a request's crafts, a bank need's items
+        local entries, list
+        if state.tab == 2 and r.itemID then
+            local short = (r.want or 0) - (r.have or 0)
+            entries, list = { { item = r.itemID, count = short > 0 and short or 1 } }, "Guild bank"
+        elseif r.e and r.e.recipe then
+            entries, list = { { recipe = r.e.recipe, crafts = r.e.qty or 1 } }, "Guild requests"
+        end
+        if entries then
+            local added, name = PH.CX.Add(entries, list, { open = true })
+            PH:Print(added and ("Added %s to Craft Exchange's \"%s\" list."):format(r.name, name)
+                or "Craft Exchange couldn't take it (is it up to date?).")
+            return
+        end
+    end
     state.selected = (state.selected == r.key) and nil or r.key
     if state.tab == 2 and state.selected and PH.Guild.CanEditBank() then
         f.item:SetText(r.name) f.item.link, f.item.linkName = r.link or ("|Hitem:" .. r.itemID .. "|h[" .. r.name .. "]|h"), r.name
@@ -534,6 +549,7 @@ local function onRowEnter(b)
     if state.tab == 2 then
         if C_Item and GameTooltip.SetItemByID then GameTooltip:SetItemByID(r.itemID) else GameTooltip:SetHyperlink("item:" .. r.itemID) end
         if r.note then GameTooltip:AddLine(" ") GameTooltip:AddLine(r.note, 1, 1, 1, true) end
+        if PH.CX.Available() then GameTooltip:AddLine("Alt-click: add to a Craft Exchange shopping list", 0.4, 0.8, 1) end
     elseif state.mode == "pick" then
         GameTooltip:AddLine(r.name)
         GameTooltip:AddLine("Known by:", 1, 0.82, 0)
@@ -545,6 +561,7 @@ local function onRowEnter(b)
         if r.e.taken then GameTooltip:AddLine("Taken by " .. r.e.taken, 0.4, 0.8, 1) end
         if r.crafter then GameTooltip:AddLine(r.crafter .. " can make it", 0.25, 0.75, 0.25) end
         if not r.confirmed then GameTooltip:AddLine("unconfirmed: relayed by a guildmate", 0.55, 0.55, 0.6) end
+        if PH.CX.Available() then GameTooltip:AddLine("Alt-click: add the crafts to a Craft Exchange shopping list", 0.4, 0.8, 1) end
     end
     GameTooltip:Show()
 end

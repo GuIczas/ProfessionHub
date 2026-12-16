@@ -5,7 +5,7 @@ local _, PH = ...
 local DB = {}
 PH.DB = DB
 
-DB.SCHEMA = 5
+DB.SCHEMA = 6
 
 local DEFAULT_SETTINGS = {
     syncOnLogin  = true,
@@ -15,6 +15,7 @@ local DEFAULT_SETTINGS = {
     useRepData   = true,                                  -- read PRTF at runtime when installed
     ownedFree    = true,                                  -- route: materials in bags/bank cost nothing
     guildAutoOpen = true,                                 -- open the Guild window with the guild bank
+    craftExchange = true,                                 -- link with Craft Exchange when it is installed (/ph cx)
 }
 
 -- Fill keys that are missing in dst from src (recursively); never overwrite user values.
@@ -94,6 +95,11 @@ DB.migrations = {
     -- yet, so it is moved to the new default; any other value is the user's choice and stays.
     [5] = function(db)
         if db.settings and db.settings.syncInterval == 600 then db.settings.syncInterval = 1800 end
+    end,
+
+    -- Reputation (2026-12-15): what each vendor was seen asking, npcID -> recipeItemID -> { faction, standing } or false.
+    [6] = function(db)
+        db.vendorRep = db.vendorRep or {}
     end,
 }
 

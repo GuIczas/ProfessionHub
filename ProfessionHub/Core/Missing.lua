@@ -115,6 +115,11 @@ function Missing:List(c, line, opts)
                 if (not opts.search or name:lower():find(opts.search, 1, true))
                     and (not opts.learnableOnly or learnable) then
                     local sources = PH.Sources:For(id, c.faction)
+                    if #sources == 0 then             -- nothing known but the recipe's reputation: show that
+                        local need = PH.Rep and PH.Rep.ForRecipe(id, sources)
+                        if need then sources = { { kind = "R", name = need.name, factionID = need.factionID,
+                            standing = need.need } } end
+                    end
                     local best = bestOf(sources, kinds)
                     local yellow, gray = PH.RecipeYellow[id], PH.RecipeGray[id]
                     local difficulty = Missing.Difficulty(skill, yellow, gray, rank)

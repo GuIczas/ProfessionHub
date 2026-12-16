@@ -49,6 +49,29 @@ function view.build(_, panel)
         view.goals[i] = b
     end
 
+    -- Craft Exchange (optional): the route's crafts become a shopping list there. Only shown when it is installed.
+    view.cx = Skin.Button(panel, 128, 22, "To Craft Exchange")
+    view.cx:SetPoint("LEFT", view.goals[2], "RIGHT", 8, 0)
+    view.cx:SetScript("OnClick", function()
+        local route = cache.route
+        if not route then return end
+        local added, list = PH.CX.SendRoute(route)
+        if not added then PH:Print("Craft Exchange couldn't take the route (is it up to date?).") return end
+        UI.cfg().cxLists = UI.cfg().cxLists or {}
+        UI.cfg().cxLists[cache.key] = list
+        PH:Print(("Sent the route's materials to Craft Exchange's \"%s\" list (%d items)."):format(list, added))
+        UI:Refresh()
+    end)
+    view.cx:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Send the route to Craft Exchange")
+        GameTooltip:AddLine("Makes a shopping list there with the materials of the whole route. Sending again", 1, 1, 1, true)
+        GameTooltip:AddLine("rebuilds it. Alt-click a stretch header to send only that stretch.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    view.cx:HookScript("OnLeave", GameTooltip_Hide)
+    view.cx:Hide()
+
     view.newRoute = Skin.Button(panel, 90, 22, "New route")
     view.newRoute:SetPoint("TOPRIGHT", 0, -4)
     view.newRoute:SetScript("OnClick", function()
@@ -137,6 +160,7 @@ function view.list(c, line)
     local p = c.profs[line]
     view.newRoute:Hide()
     view.unskip:Hide()
+    view.cx:Hide()
     if p and (p.rank or 0) >= 300 then
         view.summary:SetText("")
         return {}, "300/300", "Maxed out: nothing left to level"
@@ -155,6 +179,7 @@ function view.list(c, line)
         view.unskip:Show()
     end
     if route.locked then view.newRoute:Show() end
+    view.cx:SetShown(PH.CX.Available() and who.own)
 
     -- Summary: crafts, total cost, and notes.
     local crafts = 0
@@ -178,6 +203,9 @@ function view.list(c, line)
             or "kept plan"
     end
     if not who.own then parts[#parts + 1] = "alt: bags not counted" end
+    local list = PH.CX.Available() and UI.cfg().cxLists and UI.cfg().cxLists[cache.key]
+    local left = list and PH.CX.ListSize(list)
+    if left then parts[#parts + 1] = ("|cff62e0ccCraft Exchange: %d left|r"):format(left) end
     view.summary:SetText(table.concat(parts, "  ·  "))
 
     return rowsOf(route), ("%d/%d"):format(p.rank or 0, p.max or 0), "No steps left"
@@ -323,6 +351,23 @@ function view.tooltip(_, r)
     UI.modifierHint(s.recipeID)
 end
 
+function view.headerHint(r)
+    local bk = r.bracket
+    if bk and #bk.items > 0 and PH.CX.Available() and cache.who and cache.who.own then
+        return "Alt-click: send these materials to Craft Exchange"
+    end
+end
+
+-- Alt-click on a stretch header: only that stretch's materials go to Craft Exchange, as their own list.
+function view.headerClick(_, r)
+    local route = cache.route
+    if not (route and r.cap and PH.CX.Available() and cache.who and cache.who.own) then return end
+    local added, list = PH.CX.SendRoute(route, r.cap)
+    if not added then PH:Print("Craft Exchange couldn't take the materials (is it up to date?).") return end
+    if added == 0 then PH:Print("Nothing to buy in this stretch.") return end
+    PH:Print(("Sent %d material(s) to Craft Exchange's \"%s\" list."):format(added, list))
+end
+
 function view.click(_, r, button)
     if r.header then return end
     local s = r.step
@@ -364,3 +409,8 @@ PH:On("GET_ITEM_INFO_RECEIVED", function()
 end)
 -- New recipes or a new character change what the route may use.
 PH:On("NEW_RECIPE_LEARNED", function() invalidate() end)
+
+-- Craft Exchange counted its list down (a craft, a purchase) or it changed: redraw the "left" count.
+PH:Listen("CX_SHOPPING", function()
+    if UI:IsShown() and UI.cfg().tab == "route" then PH:Debounce("route-cx", 0.5, function() UI:Refresh() end) end
+end)
