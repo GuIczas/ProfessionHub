@@ -362,6 +362,8 @@ local function showTooltip(b)
         if GameTooltip:NumLines() > 0 then GameTooltip:AddLine(" ") end
         GameTooltip:AddLine(r.collapsed and "Click: expand" or "Click: collapse", 0.4, 0.8, 1)
         GameTooltip:AddLine("Shift-click: collapse or expand all", 0.4, 0.8, 1)
+        local hint = view.headerHint and view.headerHint(r)
+        if hint then GameTooltip:AddLine(hint, 0.4, 0.8, 1) end
     end
     GameTooltip:Show()
 end
@@ -493,7 +495,7 @@ function missing.tooltip(_, r)
         if s.kind == "V" or s.kind == "L" then          -- what this vendor asks, next to your own standing
             vendors = vendors + 1
             local need = Rep.ForVendor(r.id, s.id, r.sources)
-            if need then GameTooltip:AddLine("   needs " .. Rep.Text(need, true), 1, 1, 1) end
+            if need then GameTooltip:AddLine("Needs " .. Rep.Text(need, true), 1, 1, 1) end
         end
     end
     if #r.sources == 0 then GameTooltip:AddLine("No source known", 0.6, 0.6, 0.6) end
@@ -709,11 +711,15 @@ local function build()
         b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:SetScript("OnClick", function(self, button)
             if not self.data then return end
+            local view = activeView()
             if self.data.header then
-                if button == "LeftButton" then toggleGroup(self.data) end
+                if button == "LeftButton" and IsAltKeyDown() and view.headerClick then
+                    view.headerClick(self, self.data, button)
+                elseif button == "LeftButton" then
+                    toggleGroup(self.data)
+                end
                 return
             end
-            local view = activeView()
             if view.click then view.click(self, self.data, button) end
         end)
         f.rows[i] = b

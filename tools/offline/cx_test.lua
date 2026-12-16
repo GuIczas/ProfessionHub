@@ -171,25 +171,37 @@ UI.cfg().tab = "route"
 UI:Refresh()
 local view = UI.views.route
 check("Craft Exchange button shown on the route", view.cx:IsShown())
-local entries = PH.CX.RouteEntries(UI.views.route.__cache and UI.views.route.__cache.route or PH.Route:For(
-    PH.Route.Subject(OFFLINE.guid, c, line), "cheapest"))
-local crafts, whole = 0, true
+local route = UI.views.route.__cache and UI.views.route.__cache.route or PH.Route:For(
+    PH.Route.Subject(OFFLINE.guid, c, line), "cheapest")
+local entries = PH.CX.RouteEntries(route)
+local items, whole, recipes = 0, true, 0
 for _, e in ipairs(entries) do
-    if e.recipe then crafts = crafts + 1 whole = whole and e.crafts == math.floor(e.crafts) and e.crafts > 0 end
+    if e.item then items = items + 1 whole = whole and e.count == math.floor(e.count) and e.count > 0 end
+    if e.recipe then recipes = recipes + 1 end
 end
-check("route becomes craft entries in whole numbers", crafts > 0 and whole)
-local seenRecipe = {}
-local dup = false
-for _, e in ipairs(entries) do if e.recipe then dup = dup or seenRecipe[e.recipe] seenRecipe[e.recipe] = true end end
-check("one entry per recipe", not dup)
-unknown[entries[1].recipe] = true
+check("route becomes material items in whole numbers, no crafts", items > 0 and whole and recipes == 0)
+local want = {}
+for _, b in ipairs(route.brackets) do for _, e in ipairs(b.items) do want[e.itemID] = (want[e.itemID] or 0) + e.need end end
+local same = true
+for _, e in ipairs(entries) do same = same and math.ceil(want[e.item] - 0.001) == e.count want[e.item] = nil end
+check("items match the stretch headers' materials", same and next(want) == nil)
 calls = {}
 view.cx:GetScript("OnClick")()
-local first, second = calls[1], calls[2]
+local first = calls[1]
 check("sent with replace and open, named after the route", first and first.opts.replace and first.opts.open
-    and first.name:find(" route %d+%-%d+$") ~= nil)
-check("a recipe Craft Exchange doesn't know goes in as its materials", second and second.entries[1] and second.entries[1].item ~= nil
-    and second.name == first.name)
+    and first.name:find(" route %d+%-%d+$") ~= nil and #calls == 1)
+local bk = route.brackets[#route.brackets]
+local header
+for _, r in ipairs(UI.rows or {}) do if r.header and r.cap == bk.cap then header = r end end
+header = header or { header = true, cap = bk.cap, bracket = bk }
+check("stretch header offers the Alt-click", (view.headerHint(header) or ""):find("Alt%-click") ~= nil)
+calls = {}
+view.headerClick(nil, header)
+local part = calls[1]
+local partCount = 0
+for _, e in ipairs(bk.items) do if e.need > 0 then partCount = partCount + 1 end end
+check("Alt-click on a stretch sends only its materials to its own list", part and #part.entries == partCount
+    and part.name:find(" route ") == nil and part.name:find("%d+%-%d+$") ~= nil and part.opts.replace)
 local listName = first and first.name
 UI:Refresh()
 check("route shows how much is left", (view.summary.__text or ""):find("Craft Exchange: %d+ left") ~= nil)
@@ -203,7 +215,7 @@ end
 lines = {}
 local tipOk = vendorRow and pcall(UI.views.missing.tooltip, nil, vendorRow)
 local shown = table.concat(lines, "\n")
-check("Missing tooltip shows a vendor's reputation next to your standing", tipOk and shown:find("needs .*%(you: ") ~= nil)
+check("Missing tooltip shows a vendor's reputation next to your standing", tipOk and shown:find("\nNeeds .*reputation with .*%(you: ") ~= nil)
 check("Missing tooltip offers Alt-click when Craft Exchange is there", shown:find("Alt%-click: add the recipe item") ~= nil)
 check("Craft Exchange's callback reaches ProfessionHub without error",
     pcall(callbacks.SHOPPING_LIST_CHANGED.fn, "SHOPPING_LIST_CHANGED", listName))

@@ -55,19 +55,18 @@ function view.build(_, panel)
     view.cx:SetScript("OnClick", function()
         local route = cache.route
         if not route then return end
-        local added, list, asMaterials = PH.CX.SendRoute(route)
+        local added, list = PH.CX.SendRoute(route)
         if not added then PH:Print("Craft Exchange couldn't take the route (is it up to date?).") return end
         UI.cfg().cxLists = UI.cfg().cxLists or {}
         UI.cfg().cxLists[cache.key] = list
-        PH:Print(("Sent the route to Craft Exchange's \"%s\" list (%d entries%s)."):format(list, added,
-            asMaterials > 0 and (", %d recipe(s) as materials: open them once in the profession window"):format(asMaterials) or ""))
+        PH:Print(("Sent the route's materials to Craft Exchange's \"%s\" list (%d items)."):format(list, added))
         UI:Refresh()
     end)
     view.cx:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Send the route to Craft Exchange")
-        GameTooltip:AddLine("Makes a shopping list there with every craft of this route. Craft Exchange works out", 1, 1, 1, true)
-        GameTooltip:AddLine("the materials, buys them and counts the list down as you craft. Sending again rebuilds it.", 1, 1, 1, true)
+        GameTooltip:AddLine("Makes a shopping list there with the materials of the whole route. Sending again", 1, 1, 1, true)
+        GameTooltip:AddLine("rebuilds it. Alt-click a stretch header to send only that stretch.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     view.cx:HookScript("OnLeave", GameTooltip_Hide)
@@ -350,6 +349,23 @@ function view.tooltip(_, r)
     end
     GameTooltip:AddLine("Alt-click: skip this recipe (route around it)", 0.4, 0.8, 1)
     UI.modifierHint(s.recipeID)
+end
+
+function view.headerHint(r)
+    local bk = r.bracket
+    if bk and #bk.items > 0 and PH.CX.Available() and cache.who and cache.who.own then
+        return "Alt-click: send these materials to Craft Exchange"
+    end
+end
+
+-- Alt-click on a stretch header: only that stretch's materials go to Craft Exchange, as their own list.
+function view.headerClick(_, r)
+    local route = cache.route
+    if not (route and r.cap and PH.CX.Available() and cache.who and cache.who.own) then return end
+    local added, list = PH.CX.SendRoute(route, r.cap)
+    if not added then PH:Print("Craft Exchange couldn't take the materials (is it up to date?).") return end
+    if added == 0 then PH:Print("Nothing to buy in this stretch.") return end
+    PH:Print(("Sent %d material(s) to Craft Exchange's \"%s\" list."):format(added, list))
 end
 
 function view.click(_, r, button)

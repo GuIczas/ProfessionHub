@@ -78,31 +78,48 @@ function CX.Add(entries, name, opts)
     return added, listName or name, asMaterials
 end
 
--- The list a route goes to: "<Profession> route <from>-<to>"; a route sent again replaces its list.
-function CX.RouteListName(route)
-    return ("%s route %d-%d"):format(PH.MissingUI.profName(route.skillLine), route.from, route.to)
+-- Skill range of one stretch of the route (cap = the stretch's skill cap), from its steps.
+function CX.RouteRange(route, cap)
+    local from, to
+    for _, s in ipairs(route.steps or {}) do
+        if s.bracket == cap and s.from and s.to then
+            from = from and math.min(from, s.from) or s.from
+            to = to and math.max(to, s.to) or s.to
+        end
+    end
+    return from or route.from, math.min(to or cap, route.to)
 end
 
--- One craft entry per recipe of the route (parts included), plus tools the character doesn't hold.
-function CX.RouteEntries(route)
-    local crafts, order, tools = {}, {}, {}
-    for _, s in ipairs(route.steps or {}) do
-        if (s.kind == "craft" or s.kind == "part") and s.recipeID and s.crafts and s.crafts > 0 then
-            if not crafts[s.recipeID] then order[#order + 1] = s.recipeID end
-            crafts[s.recipeID] = (crafts[s.recipeID] or 0) + s.crafts
+-- The list a route goes to: "<Profession> route <from>-<to>"; one stretch: "<Profession> <from>-<to>".
+-- Sending again replaces that list only.
+function CX.RouteListName(route, cap)
+    local prof = PH.MissingUI.profName(route.skillLine)
+    if cap then return ("%s %d-%d"):format(prof, CX.RouteRange(route, cap)) end
+    return ("%s route %d-%d"):format(prof, route.from, route.to)
+end
+
+-- The materials to buy, as items: the same list as the stretch headers' "Materials to bring" (parts the route
+-- makes itself are already taken out, tools to buy are in). cap: one stretch only. Craft Exchange counts what
+-- the character holds itself, so the full amount is sent.
+function CX.RouteEntries(route, cap)
+    local counts, order = {}, {}
+    for _, b in ipairs(route.brackets or {}) do
+        if not cap or b.cap == cap then
+            for _, e in ipairs(b.items or {}) do
+                if (e.need or 0) > 0 then
+                    if not counts[e.itemID] then order[#order + 1] = e.itemID end
+                    counts[e.itemID] = (counts[e.itemID] or 0) + e.need
+                end
+            end
         end
-        if s.tool and not tools[s.tool] then tools[s.tool] = true end
     end
     local entries = {}
-    for _, id in ipairs(order) do entries[#entries + 1] = { recipe = id, crafts = math.ceil(crafts[id] - 0.001) } end
-    for item in pairs(tools) do
-        if (C_Item.GetItemCount(item, true) or 0) == 0 then entries[#entries + 1] = { item = item, count = 1 } end
-    end
+    for _, id in ipairs(order) do entries[#entries + 1] = { item = id, count = math.ceil(counts[id] - 0.001) } end
     return entries
 end
 
-function CX.SendRoute(route)
-    return CX.Add(CX.RouteEntries(route), CX.RouteListName(route), { replace = true, open = true })
+function CX.SendRoute(route, cap)
+    return CX.Add(CX.RouteEntries(route, cap), CX.RouteListName(route, cap), { replace = true, open = true })
 end
 
 function CX.OpenCraft(skillLine, recipeID)
