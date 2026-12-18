@@ -20,6 +20,11 @@ frameMeta.__index = function(t, k)
         rawset(self, "__script_" .. name, old and function(...) old(...) fn(...) end or fn)
     end end
     if k == "SetText" then return function(self, text) rawset(self, "__text", text) end end
+    -- Event frames are remembered by event, so tests can fire one: OFFLINE_EVENT_FRAMES[event]:GetScript("OnEvent").
+    if k == "RegisterEvent" then return function(self, event)
+        OFFLINE_EVENT_FRAMES = OFFLINE_EVENT_FRAMES or {}
+        OFFLINE_EVENT_FRAMES[event] = self
+    end end
     if k == "GetValue" then return function() return 0 end end
     if k == "GetName" then return function() return "Stub" end end
     if k == "GetFont" then return function() return "font", 12, "" end end

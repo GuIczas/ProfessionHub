@@ -319,7 +319,10 @@ local ticket = 0
 
 local function sendRecord(guid, r)
     local data = encodeDoc(guid, r, myGuild())
-    if #data > CHUNK * MAX_CHUNKS then return end
+    if #data > CHUNK * MAX_CHUNKS then
+        Sync.Log("not sent: %s's record is too large (%d characters, limit %d)", r.name or "?", #data, CHUNK * MAX_CHUNKS)
+        return
+    end
     sendChunked(("F|%s|%s"):format(short(guid), B36(r.rev or 0)), data, "F" .. guid)
 end
 

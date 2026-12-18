@@ -9,16 +9,18 @@ PH.GuildBank = Bank
 
 local SLOTS = MAX_GUILDBANK_SLOTS_PER_TAB or 98
 local isOpen = false
+local expected, arrived, visit = 0, 0, 0   -- tabs asked for at this visit, tab updates received so far
 
 local function itemIDOf(link)
     return link and tonumber(link:match("|Hitem:(%d+)")) or nil
 end
 
--- Count every viewable tab. Tabs the server has not sent yet read as empty, so this runs again as they arrive.
+-- Count every viewable tab. Only a count that saw every tab is shared: a tab this rank can't view would read as
+-- empty and reset its items to 0 for the whole guild. Those counts stay on this client (Bank.lastCounts).
 local function count()
     if not isOpen or not PH.me or not PH.me.guild then return end
-    local counts, seen = {}, 0
-    for tab = 1, (GetNumGuildBankTabs and GetNumGuildBankTabs() or 0) do
+    local counts, seen, tabs = {}, 0, (GetNumGuildBankTabs and GetNumGuildBankTabs() or 0)
+    for tab = 1, tabs do
         local _, _, viewable = GetGuildBankTabInfo(tab)
         if viewable then
             seen = seen + 1
@@ -31,20 +33,41 @@ local function count()
             end
         end
     end
-    if seen > 0 then
-        Bank.lastCounts = counts
-        PH.Guild.SetStock(counts)
+    if seen == 0 then return end
+    Bank.lastCounts = counts
+    if seen < tabs then
+        if not Bank.partialNoted then
+            Bank.partialNoted = true
+            PH.Sync.Log("bank count not shared: this rank views %d of %d tabs", seen, tabs)
+        end
+        return
     end
+    PH.Guild.SetStock(counts)
+end
+
+-- Tabs arrive from the server one by one after QueryGuildBankTab; until they have, they read as empty.
+-- So the first count waits for an update per tab asked for (or the 6 s fallback in opened()).
+local function tabArrived()
+    if not isOpen then return end
+    arrived = arrived + 1
+    if arrived >= expected then PH:Debounce("guildbank-count", 1.5, count) end
 end
 
 local function opened()
     if isOpen then return end
     isOpen = true
+    expected, arrived, visit = 0, 0, visit + 1
     for tab = 1, (GetNumGuildBankTabs and GetNumGuildBankTabs() or 0) do
         local _, _, viewable = GetGuildBankTabInfo(tab)
-        if viewable and QueryGuildBankTab then QueryGuildBankTab(tab) end   -- ask the server for every tab's items
+        if viewable and QueryGuildBankTab then               -- ask the server for every tab's items
+            QueryGuildBankTab(tab)
+            expected = expected + 1
+        end
     end
-    PH:Debounce("guildbank-count", 1.5, count)
+    local this = visit
+    -- A tab that never sends its update: count after 6 s anyway, but only once some tab has come in (none at all:
+    -- every slot still reads empty, and sharing that would reset the guild's counts to 0).
+    PH:After(6, function() if isOpen and visit == this and arrived > 0 and arrived < expected then count() end end)
     if PH.db.settings.guildAutoOpen ~= false and PH.GuildUI then PH.GuildUI:OpenForBank() end
 end
 
@@ -61,7 +84,7 @@ PH:On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, kind) if GUILD_BANKER
 PH:On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, kind) if GUILD_BANKER and kind == GUILD_BANKER then closed() end end)
 PH:On("GUILDBANKFRAME_OPENED", opened)
 PH:On("GUILDBANKFRAME_CLOSED", closed)
-PH:On("GUILDBANKBAGSLOTS_CHANGED", function() if isOpen then PH:Debounce("guildbank-count", 1.5, count) end end)
+PH:On("GUILDBANKBAGSLOTS_CHANGED", tabArrived)    -- also fires when items move: counts again once all tabs are in
 
 ---------------------------------------------------------------------------
 -- Item tooltips
