@@ -2,7 +2,7 @@
 
 It reads ProfessionHub's saved data (WTF/Account/*/SavedVariables/ProfessionHub.lua), which the game writes on
 /reload, logout and exit, and keeps these messages in one channel up to date (edited in place, never re-posted):
-  - the board: open crafting requests and the guild bank's needs (has / wants)
+  - the board: open crafting requests and the guild bank's needs; rebuilt hourly so expired requests drop off
   - who can craft: one message per profession, recipe -> guildmates who know it (split when long)
 
 Decided 2026-12-14: a webhook board (no bot account, no commands), Python standard library only.
@@ -218,7 +218,7 @@ def fit(lines, limit=DESC_LIMIT):
     return "\n".join(out)
 
 
-def board(g, now):
+def board(g, now, data_at=None):
     reqs = []
     limit = g.days() * 86400
     for guid, doc in g.requests.items():
@@ -273,7 +273,7 @@ def board(g, now):
     bank_embed = {"title": title, "colour": COLOUR,
                   "description": fit(lines) if rows or accepted else "Nothing listed. Officers add items in game: Guild window → Bank needs."}
     return {"key": "board", "embeds": [requests_embed, bank_embed],
-            "content": "**%s** — guild board · updated <t:%d:R>" % (g.key, now)}
+            "content": "**%s** — guild board · data from <t:%d:R>" % (g.key, data_at or now)}
 
 
 def crafts(g):
@@ -311,9 +311,9 @@ def crafts(g):
     return messages
 
 
-def build(g, settings, now=None):
+def build(g, settings, now=None, data_at=None):
     now = int(now or time.time())
-    msgs = [board(g, now)]
+    msgs = [board(g, now, int(data_at) if data_at else None)]
     if settings.get("crafts", True):
         msgs.extend(crafts(g))
     return msgs
@@ -418,16 +418,18 @@ def main(argv=None):
     webhook = webhook.split("?")[0].rstrip("/")
 
     state = load_json(STATE_PATH, {})
-    last = None
+    last, built = None, 0
     while True:
         try:
             stamp = max(os.path.getmtime(p) for p in files)
-            if stamp != last:
+            # New saved data, or an hour since the last build: expired requests drop off even while nobody plays.
+            # Messages whose embeds didn't change are not edited (sync compares a digest).
+            if stamp != last or time.time() - built >= 3600:
                 g = load(files, settings.get("guild", ""))
                 if not g:
                     print("No guild data yet: log in with a guild character and /reload once.")
                 else:
-                    msgs = build(g, settings)
+                    msgs = build(g, settings, data_at=stamp)
                     if args.dry_run:
                         for m in msgs:
                             print("=== %s ===" % m["key"])
@@ -441,7 +443,7 @@ def main(argv=None):
                     with open(STATE_PATH, "w", encoding="utf-8") as f:
                         json.dump(state, f, indent=1)
                     print(time.strftime("%H:%M:%S"), "; ".join(done) or "nothing changed")
-                last = stamp
+                last, built = stamp, time.time()
         except Exception as e:  # e.g. no network yet at Windows login: keep running and try again next round
             if args.once or args.dry_run:
                 raise
