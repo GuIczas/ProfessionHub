@@ -469,13 +469,46 @@ function missing.draw(b, r)
     b.source:SetText(s and s.kind ~= "X" and s.name or "")
 end
 
--- The source to point at: the row's best (filtered) source when it has a map position, else the first that has.
+-- Where a map spot is in the world: continent and world coordinates, or nil when the client can't tell.
+local function worldPos(uiMap, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D and uiMap and x) then return nil end
+    local ok, continent, pos = pcall(C_Map.GetWorldPosFromMapPos, uiMap, CreateVector2D(x, y))
+    if not ok or not continent or not pos then return nil end
+    return continent, pos.x, pos.y
+end
+
+local function playerPos()
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local spot = map and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map, "player")
+    if not spot then return nil end
+    return worldPos(map, spot.x, spot.y)
+end
+
+-- The source to point at (decided 2026-12-18: the nearest): among the sources of the row's best kind (the
+-- filter's) that have a map spot, the closest on the player's continent; when none is there or the client
+-- can't tell positions, the best source, else the first placed one.
 local function placedSource(r)
+    local kind = r.best and r.best.kind
+    local pc, px, py = playerPos()
+    if pc then
+        local near, dist
+        for _, s in ipairs(r.sources) do
+            if s.uiMap and s.x and (not kind or s.kind == kind) then
+                local c, x, y = worldPos(s.uiMap, s.x, s.y)
+                if c == pc then
+                    local d = (x - px) ^ 2 + (y - py) ^ 2
+                    if not dist or d < dist then near, dist = s, d end
+                end
+            end
+        end
+        if near then return near end
+    end
     if r.best and r.best.uiMap and r.best.x then return r.best end
     for _, s in ipairs(r.sources) do
         if s.uiMap and s.x then return s end
     end
 end
+UI._placedSource = placedSource                          -- for the offline tests
 
 function missing.tooltip(_, r)
     if r.header then return false end
