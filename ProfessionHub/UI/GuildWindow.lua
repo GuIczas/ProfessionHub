@@ -63,7 +63,10 @@ local function line() return cfg().line or 0 end
 -- 2026-12-14), "Needed" open; with "Only what I have" every group starts open.
 -- "Only what I have" keeps its own fold memory ("bankhave"), starting open, so a fold in the full list never hides
 -- the items you could send.
-local function listKey() return state.tab == 2 and (cfg().haveOnly and "bankhave" or "bank") or state.mode end
+local function listKey()
+    if state.tab == 3 then return "cooldowns" end
+    return state.tab == 2 and (cfg().haveOnly and "bankhave" or "bank") or state.mode
+end
 local function collapsedSet()
     cfg().collapsed = cfg().collapsed or {}
     cfg().collapsed[listKey()] = cfg().collapsed[listKey()] or {}
@@ -223,6 +226,70 @@ local function needRows()
     return out
 end
 
+-- Cooldowns tab (decided 2026-12-18: a tab in the Guild window): every crafting cooldown of the guild's characters
+-- (guildmates with ProfessionHub and my own in this guild), grouped by cooldown; transmutes share one cooldown
+-- (category 310), so they are one group. Rows: ready first, then soonest. Times come from synced records.
+local CATEGORY_NAMES = { [310] = "Transmutes" }
+
+local function cooldownText(readyAt, now)
+    local left = (readyAt or 0) - now
+    if left <= 0 then return "|cff40c040ready|r" end
+    local h, m = math.floor(left / 3600), math.floor(left % 3600 / 60)
+    if h >= 24 then return ("|cffffd100in %dd %dh|r"):format(math.floor(h / 24), h % 24) end
+    if h > 0 then return ("|cffffd100in %dh %dm|r"):format(h, m) end
+    return ("|cffffd100in %dm|r"):format(math.max(1, m))
+end
+
+local function cooldownRows()
+    local text, now = search(), GetServerTime()
+    local groups, order = {}, {}
+    for guid, c in pairs(PH.Sync.Holdings(PH.me and PH.me.guild)) do
+        local byGroup = {}
+        for id, readyAt in pairs(c.cooldowns or {}) do
+            local d = PH.CooldownData[id]
+            if d then
+                local key = d[3] and ("c" .. d[3]) or ("s" .. id)
+                local title = d[3] and CATEGORY_NAMES[d[3]] or PH.Missing.RecipeName(id)
+                local e = byGroup[key]
+                if not e then
+                    e = { title = title, readyAt = readyAt, spells = {} }
+                    byGroup[key] = e
+                end
+                e.readyAt = math.max(e.readyAt, readyAt)          -- a shared cooldown: the same time on each spell
+                e.spells[#e.spells + 1] = PH.Missing.RecipeName(id)
+            end
+        end
+        local name = c.name or "?"
+        for key, e in pairs(byGroup) do
+            local match = text == "" or name:lower():find(text, 1, true) or e.title:lower():find(text, 1, true)
+            if match then
+                if not groups[key] then groups[key] = { title = e.title, rows = {} } order[#order + 1] = key end
+                table.sort(e.spells)
+                table.insert(groups[key].rows, { cd = true, id = guid .. key, guid = guid, name = name,
+                    mine = PH.db.chars[guid] ~= nil, readyAt = e.readyAt, spells = e.spells, now = now })
+            end
+        end
+    end
+    table.sort(order, function(a, b) return groups[a].title < groups[b].title end)
+    local out = {}
+    for _, key in ipairs(order) do
+        local g = groups[key]
+        table.sort(g.rows, function(a, b)
+            local ra, rb = math.max(0, a.readyAt - now), math.max(0, b.readyAt - now)
+            if ra ~= rb then return ra < rb end
+            return a.name < b.name
+        end)
+        local ready = 0
+        for _, r in ipairs(g.rows) do if r.readyAt <= now then ready = ready + 1 end end
+        out[#out + 1] = { header = true, group = g.title, text = g.title, readyCount = ready, count = #g.rows }
+        for _, r in ipairs(g.rows) do out[#out + 1] = r end
+    end
+    return out
+end
+
+GuildUI.__cooldownRows = cooldownRows                     -- for the offline tester
+GuildUI.__cooldownText = cooldownText
+
 ---------------------------------------------------------------------------
 -- Drawing
 ---------------------------------------------------------------------------
@@ -235,7 +302,16 @@ local function drawRow(b, r)
     if r.header then
         b.toggle:SetTexture(r.collapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
         b.name:SetText("|cffffd100" .. (r.text or PH.MissingUI.profName(r.line)) .. "|r")
-        b.right:SetText(r.count and ("|cff8c8c94%d|r"):format(r.count) or "")
+        if r.readyCount then
+            b.right:SetText(("|cff40c040%d ready|r |cff8c8c94/ %d|r"):format(r.readyCount, r.count))
+        else
+            b.right:SetText(r.count and ("|cff8c8c94%d|r"):format(r.count) or "")
+        end
+        return
+    end
+    if r.cd then
+        b.name:SetText(r.name .. (r.mine and "  |cff8c8c94(you)|r" or ""))
+        b.right:SetText(cooldownText(r.readyAt, GetServerTime()))
         return
     end
     if state.tab == 1 and state.mode == "pick" then
@@ -287,6 +363,7 @@ end
 local function rowKey(r)
     if r.header then return nil end
     if r.e then return r.guid .. ":" .. r.e.id end
+    if r.cd then return "c" .. r.id end
     if r.itemID then return "i" .. r.itemID end
     if r.guide then return "g" .. r.id end
     return "s" .. (r.id or 0)
@@ -329,6 +406,12 @@ end
 function GuildUI:UpdateActions()
     hideActions()
     local r = selectedRow()
+    if state.tab == 3 then
+        f.actionLabel:SetText(r and ("%s: %s"):format(r.name, table.concat(r.spells, ", "))
+            or "Crafting cooldowns of guildmates with ProfessionHub and your characters.")
+        f.actionLabel:Show()
+        return
+    end
     if state.tab == 1 and state.mode == "pick" then
         if not r then f.actionLabel:SetText("Pick the recipe you want made.") f.actionLabel:Show() return end
         f.actionLabel:SetText(r.name) f.actionLabel:Show()
@@ -450,11 +533,12 @@ function GuildUI:Refresh()
     f.haveOnly:SetShown(state.tab == 2)
     f.haveOnly:SetChecked(cfg().haveOnly)
     f.newButton:SetText(state.mode == "pick" and "Back" or "New request")
-    f.search.hint:SetText(state.tab == 2 and "Search items" or state.mode == "pick" and "Search recipes"
-        or "Search requests")
+    f.search.hint:SetText(state.tab == 3 and "Search names" or state.tab == 2 and "Search items"
+        or state.mode == "pick" and "Search recipes" or "Search requests")
     local ok, rows = pcall(function()
         if not gkey then return {} end
         if state.tab == 2 then return needRows() end
+        if state.tab == 3 then return cooldownRows() end
         return state.mode == "pick" and pickRows() or boardRows()
     end)
     if not ok then PH:Error(rows) rows = {} end
@@ -469,6 +553,9 @@ function GuildUI:Refresh()
     if state.tab == 1 and state.mode == "board" then
         f.footer:SetText(("Requests expire after %d days  -  up to %d open per player"):format(cfgG.days, cfgG.max))
         f.empty:SetText(gkey and "No open requests. Click New request to ask the guild for a craft." or "Not in a guild.")
+    elseif state.tab == 3 then
+        f.footer:SetText("Times as last shared: a guildmate's cooldown updates when they are online")
+        f.empty:SetText("No crafting cooldowns known yet (transmutes, Mooncloth...).")
     elseif state.tab == 1 then
         f.footer:SetText("Recipes known by guildmates with ProfessionHub and your characters")
         f.empty:SetText("No recipe matches. Guildmates' recipes appear once they use ProfessionHub.")
@@ -535,6 +622,13 @@ local function onRowEnter(b)
         GameTooltip:Show()
         return
     end
+    if r.cd then
+        GameTooltip:AddLine(r.name .. (r.mine and " (you)" or ""))
+        GameTooltip:AddLine(cooldownText(r.readyAt, GetServerTime()), 1, 1, 1)
+        for _, sp in ipairs(r.spells) do GameTooltip:AddLine("  " .. sp, 0.9, 0.9, 0.9) end
+        GameTooltip:Show()
+        return
+    end
     if state.tab == 2 and r.guide then
         GameTooltip:AddLine(r.label)
         GameTooltip:AddLine(r.text, 1, 1, 1, true)
@@ -582,7 +676,7 @@ local function build()
     end
     f:SetScript("OnHide", function() f:StopMovingOrSizing() end)
 
-    f.tabs = Skin.Tabs(f, { "Requests", "Bank needs" })
+    f.tabs = Skin.Tabs(f, { "Requests", "Bank needs", "Cooldowns" })
     for i, t in ipairs(f.tabs) do
         t:SetScript("OnClick", function()
             state.tab, state.selected, state.mode = i, nil, "board"
@@ -771,6 +865,13 @@ function GuildUI:CloseForBank()
 end
 
 local function refreshSoon() PH:Debounce("guild-window", 0.2, function() GuildUI:Refresh() end) end
+
+-- The Cooldowns tab counts down: redraw its times once a minute while it is on screen.
+local function tick()
+    if f and f:IsShown() and state.tab == 3 then GuildUI:DrawRows() end
+    PH:After(60, tick)
+end
+PH:On("PLAYER_LOGIN", function() PH:After(60, tick) end)
 PH:Listen("GUILD_LISTS_UPDATED", refreshSoon)
 PH:Listen("GUILD_UPDATED", refreshSoon)
 PH:On("GUILD_ROSTER_UPDATE", refreshSoon)
