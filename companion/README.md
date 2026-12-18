@@ -32,3 +32,14 @@ python professionhub_discord.py             # keep running: updates after every 
 
 `state.json` (created next to the script) remembers which messages it posted, so later runs edit them.
 Delete it to start over with fresh messages. `config.json` and `state.json` are private to your PC; don't share them.
+
+## Run it hidden at every Windows login
+
+```
+powershell -ExecutionPolicy Bypass -File setup-autostart.ps1
+```
+
+Copies the script, `config.json` and `state.json` to `Documents\ProfessionHub Discord`, adds a shortcut to your
+Startup folder that runs it with `pythonw` (no window), and starts it right away. It keeps retrying when Discord or
+the network isn't reachable. What it does goes to `companion.log` in that folder. Run the same command again after
+updating the script; `-Remove` stops it and takes it out of startup.

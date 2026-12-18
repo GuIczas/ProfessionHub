@@ -12,6 +12,7 @@ CLAUDE.md
 # Discord companion: private webhook settings and runtime state
 companion/config.json
 companion/state.json
+companion/companion.log
 
 # Release settings and Python caches
 tools/release.json

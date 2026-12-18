@@ -400,7 +400,11 @@ def main(argv=None):
     ap.add_argument("--file", help="read this ProfessionHub.lua instead of searching the WoW folder")
     ap.add_argument("--config", default=CONFIG_PATH)
     args = ap.parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):                      # Windows consoles default to a code page
+    if sys.stdout is None:  # started without a window (pythonw): write what it would print to a log next to the script
+        log = open(os.path.join(HERE, "companion.log"), "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = log
+        print(time.strftime("%Y-%m-%d %H:%M:%S"), "started")
+    elif hasattr(sys.stdout, "reconfigure"):                    # Windows consoles default to a code page
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     settings = load_json(args.config, {})
@@ -416,27 +420,32 @@ def main(argv=None):
     state = load_json(STATE_PATH, {})
     last = None
     while True:
-        stamp = max(os.path.getmtime(p) for p in files)
-        if stamp != last:
-            last = stamp
-            g = load(files, settings.get("guild", ""))
-            if not g:
-                print("No guild data yet: log in with a guild character and /reload once.")
-            else:
-                msgs = build(g, settings)
-                if args.dry_run:
-                    for m in msgs:
-                        print("=== %s ===" % m["key"])
-                        if m.get("content"):
-                            print(m["content"])
-                        for e in m["embeds"]:
-                            print("## " + e["title"])
-                            print(e["description"])
-                    return
-                done = sync(webhook, msgs, state)
-                with open(STATE_PATH, "w", encoding="utf-8") as f:
-                    json.dump(state, f, indent=1)
-                print(time.strftime("%H:%M:%S"), "; ".join(done) or "nothing changed")
+        try:
+            stamp = max(os.path.getmtime(p) for p in files)
+            if stamp != last:
+                g = load(files, settings.get("guild", ""))
+                if not g:
+                    print("No guild data yet: log in with a guild character and /reload once.")
+                else:
+                    msgs = build(g, settings)
+                    if args.dry_run:
+                        for m in msgs:
+                            print("=== %s ===" % m["key"])
+                            if m.get("content"):
+                                print(m["content"])
+                            for e in m["embeds"]:
+                                print("## " + e["title"])
+                                print(e["description"])
+                        return
+                    done = sync(webhook, msgs, state)
+                    with open(STATE_PATH, "w", encoding="utf-8") as f:
+                        json.dump(state, f, indent=1)
+                    print(time.strftime("%H:%M:%S"), "; ".join(done) or "nothing changed")
+                last = stamp
+        except Exception as e:  # e.g. no network yet at Windows login: keep running and try again next round
+            if args.once or args.dry_run:
+                raise
+            print(time.strftime("%H:%M:%S"), "error, retrying:", e)
         if args.once:
             return
         time.sleep(max(15, int(settings.get("interval", 60))))
